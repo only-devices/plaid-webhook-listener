@@ -86,7 +86,7 @@ function handleSessionFinished(data) {
     environment: data.environment
   });
 
-  if (data.status === 'SUCCESS') {
+  if (data.status === 'success') {
     console.log(`✅ Link session completed successfully with ${data.public_tokens.length} public token(s)`);
     // Handle successful session completion
     // You can exchange public tokens for access tokens here
