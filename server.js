@@ -49,7 +49,6 @@ app.post('/webhooks/plaid', (req, res) => {
     const webhookData = JSON.parse(body);
     
     console.log('Received Plaid webhook:', {
-      event_name: webhookData.event_name,
       webhook_type: webhookData.webhook_type,
       webhook_code: webhookData.webhook_code,
       item_id: webhookData.item_id,
@@ -57,21 +56,19 @@ app.post('/webhooks/plaid', (req, res) => {
       timestamp: new Date().toISOString()
     });
 
-    // Handle Link Events
-    if (webhookData.event_name) {
-      handleLinkEvent(webhookData);
-    } else {
-      // Handle other webhook types if needed
-      switch (webhookData.webhook_type) {
-        case 'TRANSACTIONS':
-          handleTransactionsWebhook(webhookData);
-          break;
-        case 'ITEM':
-          handleItemWebhook(webhookData);
-          break;
-        default:
-          console.log(`Unhandled webhook type: ${webhookData.webhook_type}`);
-      }
+    // Handle different webhook types
+    switch (webhookData.webhook_type) {
+      case 'LINK':
+        handleLinkWebhook(webhookData);
+        break;
+      case 'TRANSACTIONS':
+        handleTransactionsWebhook(webhookData);
+        break;
+      case 'ITEM':
+        handleItemWebhook(webhookData);
+        break;
+      default:
+        console.log(`Unhandled webhook type: ${webhookData.webhook_type}`);
     }
 
     // Always respond with 200 to acknowledge receipt
@@ -83,66 +80,91 @@ app.post('/webhooks/plaid', (req, res) => {
   }
 });
 
+// LINK webhook handler
+function handleLinkWebhook(data) {
+  console.log(`Link webhook - Code: ${data.webhook_code}`);
+  
+  // Handle Link Events (they come as an array in the events property)
+  if (data.events && Array.isArray(data.events)) {
+    console.log(`Processing ${data.events.length} Link events`);
+    
+    data.events.forEach((event, index) => {
+      console.log(`Event ${index + 1}/${data.events.length}:`, {
+        event_id: event.event_id,
+        event_name: event.event_name,
+        timestamp: event.timestamp
+      });
+      
+      handleLinkEvent(event, data);
+    });
+  } else {
+    console.log('No events array found in LINK webhook');
+  }
+}
+
 // Link Event handler
-function handleLinkEvent(data) {
-  console.log(`Link Event - ${data.event_name}:`, {
-    event_name: data.event_name,
-    user_id: data.user_id,
-    link_session_id: data.link_session_id,
-    request_id: data.request_id,
-    timestamp: data.timestamp
+function handleLinkEvent(event, webhookData) {
+  const metadata = event.event_metadata || {};
+  
+  console.log(`Link Event - ${event.event_name}:`, {
+    event_id: event.event_id,
+    event_name: event.event_name,
+    timestamp: event.timestamp,
+    user_id: webhookData.user_id,
+    link_session_id: webhookData.link_session_id,
+    request_id: metadata.request_id
   });
 
-  switch (data.event_name) {
+  switch (event.event_name) {
     case 'OPEN':
       console.log('Link opened');
       // Track that user started the Link flow
       break;
       
     case 'SEARCH_INSTITUTION':
-      console.log('User searched for institution:', data.institution_search_query);
+      console.log('User searched for institution:', metadata.institution_search_query);
       // Track institution search behavior
       break;
       
     case 'SELECT_INSTITUTION':
       console.log('Institution selected:', {
-        institution_id: data.institution_id,
-        institution_name: data.institution_name
+        institution_id: metadata.institution_id,
+        institution_name: metadata.institution_name
       });
       // Track which institutions users select
       break;
       
     case 'SUBMIT_CREDENTIALS':
-      console.log('Credentials submitted for:', data.institution_name);
+      console.log('Credentials submitted for:', metadata.institution_name);
       // Track credential submission attempts
       break;
       
     case 'SUBMIT_MFA':
       console.log('MFA submitted:', {
-        institution_name: data.institution_name,
-        mfa_type: data.mfa_type
+        institution_name: metadata.institution_name,
+        mfa_type: metadata.mfa_type
       });
       // Track MFA completion
       break;
       
     case 'TRANSITION_VIEW':
       console.log('View transition:', {
-        from: data.view_name,
-        to: data.exit_status
+        view_name: metadata.view_name,
+        exit_status: metadata.exit_status
       });
       // Track user flow through Link
       break;
       
     case 'CONNECT_NEW_INSTITUTION':
-      console.log('New institution connected:', data.institution_name);
+      console.log('New institution connected:', metadata.institution_name);
       // Track successful new connections
       break;
       
     case 'SUCCESS':
       console.log('Link flow completed successfully:', {
-        institution_id: data.institution_id,
-        institution_name: data.institution_name,
-        accounts: data.accounts?.map(acc => ({
+        institution_id: metadata.institution_id,
+        institution_name: metadata.institution_name,
+        accounts: metadata.accounts?.map(acc => ({
           id: acc.id,
           name: acc.name,
           type: acc.type,
@@ -154,46 +176,58 @@ function handleLinkEvent(data) {
       
     case 'EXIT':
       console.log('Link exited:', {
-        exit_status: data.exit_status,
-        institution_id: data.institution_id,
-        institution_name: data.institution_name,
-        error_type: data.error_type,
-        error_code: data.error_code
+        exit_status: metadata.exit_status,
+        institution_id: metadata.institution_id,
+        institution_name: metadata.institution_name
       });
-      // Track Link exits and errors
+      // Track Link exits
+      break;
+      
+    case 'ERROR':
+      console.error('Link error occurred:', {
+        error_type: metadata.error_type,
+        error_code: metadata.error_code,
+        error_message: metadata.error_message,
+        institution_id: metadata.institution_id,
+        institution_name: metadata.institution_name
+      });
+      // Track and handle Link errors
       break;
       
     case 'FAIL_OAUTH':
       console.log('OAuth failed:', {
-        institution_name: data.institution_name,
-        error_type: data.error_type,
-        error_code: data.error_code
+        institution_name: metadata.institution_name,
+        error_type: metadata.error_type,
+        error_code: metadata.error_code
       });
       // Track OAuth failures
       break;
       
     case 'IDENTITY_VERIFICATION_START_STEP':
-      console.log('Identity verification step started:', data.step);
+      console.log('Identity verification step started:', metadata.step);
       break;
       
     case 'IDENTITY_VERIFICATION_PASS_STEP':
-      console.log('Identity verification step passed:', data.step);
+      console.log('Identity verification step passed:', metadata.step);
       break;
       
     case 'IDENTITY_VERIFICATION_FAIL_STEP':
       console.log('Identity verification step failed:', {
-        step: data.step,
-        error_type: data.error_type,
-        error_code: data.error_code
+        step: metadata.step,
+        error_type: metadata.error_type,
+        error_code: metadata.error_code
       });
       break;
       
     case 'IDENTITY_VERIFICATION_PENDING_REVIEW_STEP':
-      console.log('Identity verification pending review:', data.step);
+      console.log('Identity verification pending review:', metadata.step);
       break;
 
     default:
-      console.log(`Unhandled Link event: ${data.event_name}`, data);
+      console.log(`Unhandled Link event: ${event.event_name}`, {
+        event_id: event.event_id,
+        metadata: metadata
+      });
   }
 }
 function handleTransactionsWebhook(data) {
