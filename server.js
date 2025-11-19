@@ -61,10 +61,10 @@ app.post('/webhooks/plaid', (req, res) => {
       } else if (webhookData.events && Array.isArray(webhookData.events)) {
         handleLinkEvents(webhookData);
       } else {
-        console.log('Unknown LINK webhook format');
+        console.log('Unknown LINK webhook format:', JSON.stringify(webhookData, null, 2));
       }
     } else {
-      console.log(`Unhandled webhook type: ${webhookData.webhook_type}`);
+      console.log(`Unhandled webhook type: ${webhookData.webhook_type}`, JSON.stringify(webhookData, null, 2));
     }
 
     // Always respond with 200 to acknowledge receipt
