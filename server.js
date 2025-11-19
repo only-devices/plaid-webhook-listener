@@ -45,27 +45,9 @@ app.post('/webhooks/plaid', (req, res) => {
       console.warn('PLAID_WEBHOOK_SECRET not set - webhook verification disabled');
     }
 
-    // Parse the JSON body
+    // Parse and log the raw JSON body
     const webhookData = JSON.parse(body);
-    
-    console.log('Received Plaid webhook:', {
-      webhook_type: webhookData.webhook_type,
-      webhook_code: webhookData.webhook_code,
-      timestamp: new Date().toISOString()
-    });
-
-    // Handle LINK webhooks
-    if (webhookData.webhook_type === 'LINK') {
-      if (webhookData.webhook_code === 'SESSION_FINISHED') {
-        handleSessionFinished(webhookData);
-      } else if (webhookData.events && Array.isArray(webhookData.events)) {
-        handleLinkEvents(webhookData);
-      } else {
-        console.log('Unknown LINK webhook format:', JSON.stringify(webhookData, null, 2));
-      }
-    } else {
-      console.log(`Unhandled webhook type: ${webhookData.webhook_type}`, JSON.stringify(webhookData, null, 2));
-    }
+    console.log('Received Plaid webhook:', JSON.stringify(webhookData, null, 2));
 
     // Always respond with 200 to acknowledge receipt
     res.status(200).json({ received: true });
@@ -75,104 +57,6 @@ app.post('/webhooks/plaid', (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
-
-// Handle SESSION_FINISHED webhooks
-function handleSessionFinished(data) {
-  console.log('Session finished:', {
-    status: data.status,
-    link_session_id: data.link_session_id,
-    link_token: data.link_token,
-    public_tokens: data.public_tokens,
-    environment: data.environment
-  });
-
-  if (data.status === 'success') {
-    console.log(`✅ Link session completed successfully with ${data.public_tokens.length} public token(s)`);
-    // Handle successful session completion
-    // You can exchange public tokens for access tokens here
-  } else {
-    console.log(`❌ Link session failed with status: ${data.status}`);
-    // Handle failed session
-  }
-}
-
-// Handle EVENTS webhooks
-function handleLinkEvents(data) {
-  console.log(`Processing ${data.events.length} Link events`);
-  
-  data.events.forEach((event, index) => {
-    console.log(`Event ${index + 1}/${data.events.length}:`, {
-      event_id: event.event_id,
-      event_name: event.event_name,
-      timestamp: event.timestamp
-    });
-    
-    handleLinkEvent(event, data);
-  });
-}
-
-// Individual event handler
-function handleLinkEvent(event, webhookData) {
-  const metadata = event.event_metadata || {};
-  
-  console.log(`📱 ${event.event_name}:`, {
-    event_id: event.event_id,
-    timestamp: event.timestamp,
-    user_id: webhookData.user_id,
-    link_session_id: webhookData.link_session_id,
-    request_id: metadata.request_id
-  });
-
-  switch (event.event_name) {
-    case 'OPEN':
-      console.log('🚀 Link opened');
-      break;
-      
-    case 'SELECT_INSTITUTION':
-      console.log('🏦 Institution selected:', {
-        institution_id: metadata.institution_id,
-        institution_name: metadata.institution_name
-      });
-      break;
-      
-    case 'SUBMIT_CREDENTIALS':
-      console.log('🔑 Credentials submitted for:', metadata.institution_name);
-      break;
-      
-    case 'SUBMIT_MFA':
-      console.log('🔐 MFA submitted:', {
-        institution_name: metadata.institution_name,
-        mfa_type: metadata.mfa_type
-      });
-      break;
-      
-    case 'SUCCESS':
-      console.log('✅ Link flow completed successfully:', {
-        institution_id: metadata.institution_id,
-        institution_name: metadata.institution_name
-      });
-      break;
-      
-    case 'EXIT':
-      console.log('👋 Link exited:', {
-        exit_status: metadata.exit_status,
-        institution_name: metadata.institution_name
-      });
-      break;
-      
-    case 'ERROR':
-      console.error('❌ Link error occurred:', {
-        error_type: metadata.error_type,
-        error_code: metadata.error_code,
-        error_message: metadata.error_message,
-        institution_name: metadata.institution_name
-      });
-      break;
-
-    default:
-      console.log(`🔍 Event: ${event.event_name}`, metadata);
-  }
-}
 
 // Health check endpoint
 app.get('/health', (req, res) => {
